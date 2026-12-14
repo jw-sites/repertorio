@@ -22,7 +22,7 @@ O site precisa estar em **https** para instalar na tela inicial, funcionar sem i
 
 - As músicas ficam guardadas **no navegador do tablet**. Se limparem os dados do Chrome, elas somem.
   Use **☰ → Salvar cópia de segurança** de vez em quando e guarde o arquivo (Drive, WhatsApp, etc.).
-- Ao publicar uma versão nova, troque `repertorio-v2` em `sw.js` (ex.: `repertorio-v3`) para o tablet atualizar.
+- Ao publicar uma versão nova, troque `repertorio-v3` em `sw.js` (ex.: `repertorio-v4`) para o tablet atualizar.
 
 ## Sincronização
 
