@@ -1,10 +1,10 @@
 // Guarda o app no aparelho para funcionar sem internet.
 // Ao publicar uma versão nova, troque o número abaixo.
-const CACHE = 'repertorio-v1';
+const CACHE = 'repertorio-v2';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)));
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))));
   self.skipWaiting();
 });
 

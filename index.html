@@ -70,6 +70,8 @@ textarea{font-family:ui-monospace,"Roboto Mono","Droid Sans Mono",Consolas,monos
 .snav{position:fixed;left:12px;bottom:calc(20px + env(safe-area-inset-bottom));display:flex;gap:8px;z-index:20;max-width:calc(100% - 120px)}
 .snav button{background:var(--card);border:1px solid var(--line);box-shadow:0 4px 14px rgba(0,0,0,.2);max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .snav button:disabled{opacity:.35}
+.syncst:empty{display:none}
+div.syncst{margin:-4px 0 10px;text-align:center;cursor:pointer}
 dialog{border:0;border-radius:18px;background:var(--card);color:var(--fg);padding:20px;width:calc(100% - 32px);max-width:500px}
 dialog::backdrop{background:rgba(0,0,0,.45)}
 dialog h2{margin:0 0 12px;font-size:20px}
@@ -101,6 +103,11 @@ function load() {
   return { songs: [], setlists: [], settings: { theme: 'light' } };
 }
 function save() {
+  const changed = track();
+  store();
+  if (changed) scheduleSync();
+}
+function store() {
   try { localStorage.setItem(STORE, JSON.stringify(db)); }
   catch (e) { alert('Não foi possível salvar: ' + e.message); }
 }
@@ -110,6 +117,217 @@ const setlist = id => db.setlists.find(l => l.id === id);
 function applyTheme() { document.documentElement.dataset.theme = db.settings.theme || 'light'; }
 function toggleTheme() { db.settings.theme = db.settings.theme === 'dark' ? 'light' : 'dark'; save(); applyTheme(); }
 applyTheme();
+
+// ---------- sincronização ----------
+// A chave abaixo é pública; o que protege as músicas é o código da família (db.sync.code).
+const SYNC_URL = 'https://ksswevencmqtcqbqdmnx.supabase.co/rest/v1/rpc/sync_repertorio';
+const SYNC_KEY = 'sb_publishable_tQcEcqKugKGZ3XjlThG3ww_cldgcnVf';
+const ID_RE = /^[A-Za-z0-9_-]{1,40}$/;
+const sync = { busy: false, again: false, timer: 0, error: '' };
+const isDemo = s => s.tags === 'exemplo' && s.title.startsWith('Exemplo');
+const TABLES = { song: 'songs', list: 'setlists' };
+// tamanho da letra e velocidade são de cada aparelho e não são sincronizados
+function payload(kind, x) {
+  if (kind === 'list') return { name: String(x.name || ''), songIds: (Array.isArray(x.songIds) ? x.songIds : []).filter(i => ID_RE.test(i)) };
+  const o = {};
+  for (const k of ['title', 'artist', 'key', 'capo', 'tags', 'content']) o[k] = String(x[k] ?? '');
+  o.createdAt = Number(x.createdAt) || 0;
+  o.t = Number(x.view ? x.view.t : x.t) || 0;
+  return o;
+}
+function hash(o) {
+  const s = JSON.stringify(o);
+  let a = 0xdeadbeef, b = 0x41c6ce57;
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677);
+  }
+  return (a >>> 0).toString(36) + (b >>> 0).toString(36);
+}
+// descobre o que mudou desde a última vez; meta: h = conteúdo, u = data da mudança, d = falta enviar, x = excluído
+function track() {
+  if (!db.sync) return false;
+  const now = Date.now(), seen = new Set();
+  let changed = false;
+  for (const kind in TABLES) for (const x of db[TABLES[kind]]) {
+    if (kind === 'song' && isDemo(x)) continue;
+    const key = kind + ':' + x.id, m = db.meta[key], h = hash(payload(kind, x));
+    seen.add(key);
+    if (m && !m.x && m.h === h) continue;
+    db.meta[key] = { h, u: m ? Math.max(now, m.u + 1) : (x.updatedAt || now), d: 1 };
+    changed = true;
+  }
+  for (const key in db.meta) {
+    const m = db.meta[key];
+    if (seen.has(key) || m.x) continue;
+    db.meta[key] = { x: 1, u: Math.max(now, m.u + 1), d: 1 };
+    changed = true;
+  }
+  return changed;
+}
+function applyRemote(row) {
+  const { kind, id, data, deleted, u } = row;
+  if (!TABLES[kind] || !ID_RE.test(id)) return false;
+  const key = kind + ':' + id, m = db.meta[key];
+  if (m && m.d && m.u > u) return false; // a mudança daqui é mais nova e ainda será enviada
+  const arr = db[TABLES[kind]], i = arr.findIndex(x => x.id === id);
+  if (deleted) {
+    db.meta[key] = { x: 1, u };
+    if (i >= 0) arr.splice(i, 1);
+    return i >= 0;
+  }
+  const p = payload(kind, data || {}), h = hash(p);
+  const same = i >= 0 && m && m.h === h;
+  db.meta[key] = { h, u };
+  if (same) return false;
+  const x = i >= 0 ? arr[i] : { id };
+  if (kind === 'song') { const { t, ...rest } = p; Object.assign(x, rest, { view: Object.assign({ fs: 20, sp: 3 }, x.view, { t }), updatedAt: u }); }
+  else Object.assign(x, p);
+  if (i < 0) arr.push(x);
+  return true;
+}
+async function callSync(code, since, items) {
+  const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 20000);
+  try {
+    const r = await fetch(SYNC_URL, {
+      method: 'POST', signal: ctl.signal,
+      headers: { apikey: SYNC_KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ p_code: code, p_since: since, p_items: items })
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.message || 'erro_servidor');
+    return d;
+  } finally { clearTimeout(to); }
+}
+function scheduleSync(ms = 1500) { clearTimeout(sync.timer); sync.timer = setTimeout(syncNow, ms); }
+async function syncNow() {
+  if (!db.sync) return;
+  if (sync.busy) { sync.again = true; return; }
+  sync.busy = true; showSyncStatus();
+  const code = db.sync.code;
+  const mine = () => db.sync && db.sync.code === code;
+  try {
+    if (track()) store();
+    const out = [];
+    for (const key in db.meta) {
+      const m = db.meta[key]; if (!m.d) continue;
+      const [kind, id] = key.split(':');
+      const x = db[TABLES[kind]].find(y => y.id === id);
+      out.push(m.x ? { kind, id, u: m.u, deleted: true } : { kind, id, u: m.u, data: payload(kind, x) });
+    }
+    out.sort((a, b) => (a.kind === 'list') - (b.kind === 'list')); // músicas antes das listas
+    let cursor = db.sync.cursor, rows = [], more = true;
+    while (more || out.length) {
+      const batch = []; let size = 0;
+      while (out.length && batch.length < 200 && (!batch.length || size + JSON.stringify(out[0]).length < 1000000)) {
+        size += JSON.stringify(out[0]).length; batch.push(out.shift());
+      }
+      const r = await callSync(code, cursor, batch);
+      if (!mine()) return;
+      for (const b of batch) { const m = db.meta[b.kind + ':' + b.id]; if (m && m.u === b.u) delete m.d; }
+      rows = rows.concat(r.items); cursor = r.cursor; more = r.more;
+    }
+    track(); // o que foi mudado durante o envio continua pendente
+    let changed = false;
+    for (const row of rows) if (applyRemote(row)) changed = true;
+    db.sync.cursor = cursor; db.sync.last = Date.now();
+    sync.error = '';
+    store();
+    if (changed) refreshView();
+    if (Object.values(db.meta).some(m => m.d)) sync.again = true;
+  } catch (e) {
+    sync.error = e.message === 'codigo_invalido' ? 'Código não reconhecido'
+      : e.message === 'limite_atingido' ? 'Limite de músicas atingido'
+      : navigator.onLine === false || e.name === 'TypeError' || e.name === 'AbortError' ? 'Sem internet – envia depois' : 'Não sincronizou – tenta de novo depois';
+    if (mine()) store();
+    sync.again = false;
+  } finally {
+    sync.busy = false; showSyncStatus();
+    if (sync.again) { sync.again = false; scheduleSync(); }
+  }
+}
+function syncText() {
+  if (!db.sync) return '';
+  if (sync.busy) return '🔄 Sincronizando…';
+  if (sync.error) return '⚠ ' + sync.error;
+  return db.sync.last ? '✓ Sincronizado às ' + new Date(db.sync.last).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '';
+}
+function showSyncStatus() { document.querySelectorAll('.syncst').forEach(e => { e.textContent = syncText(); }); }
+// mostra o que chegou sem atrapalhar quem está tocando, buscando ou editando
+function refreshView() {
+  const p = location.hash.slice(1).split('/').filter(Boolean);
+  if (V) { if (song(V.s.id)) draw(); }
+  else if (!p.length) {
+    $('#n-songs').textContent = db.songs.length; $('#n-lists').textContent = db.setlists.length;
+    renderSongs();
+  }
+  else if (p[0] === 'listas') viewLibrary('listas');
+  else if (p[0] === 'lista' && p[2] !== 'adicionar') viewSetlist(p[1]);
+}
+async function connectSync(code) {
+  code = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/(.{4})(?=.)/g, '$1-');
+  if (!code) return false;
+  try { await callSync(code, 0, []); }
+  catch (e) { alert(e.message === 'codigo_invalido' ? 'Código não reconhecido. Confira e tente de novo.' : 'Não consegui conectar. Verifique a internet e tente de novo.'); return false; }
+  if (!db.sync || db.sync.code !== code) { db.sync = { code, cursor: 0 }; db.meta = {}; }
+  save(); await syncNow();
+  return true;
+}
+function showSync() {
+  if (!db.sync) {
+    const d = modal(`
+      <h2>Sincronizar aparelhos</h2>
+      <p>Digite o código da família. As músicas e listas ficam iguais em todos os aparelhos com o mesmo código.</p>
+      <input id="y-code" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX" autocomplete="off" autocapitalize="characters" spellcheck="false">
+      <div class="actions"><button class="primary" id="y-ok">Conectar</button><button onclick="this.closest('dialog').close()">Cancelar</button></div>`);
+    $('#y-ok', d).onclick = async e => {
+      e.target.disabled = true;
+      if (await connectSync($('#y-code', d).value)) { d.close(); route(); alert('Aparelho conectado!'); }
+      else e.target.disabled = false;
+    };
+    return;
+  }
+  const d = modal(`
+    <h2>Sincronizar aparelhos</h2>
+    <p class="syncst"></p>
+    <div class="menu">
+      <button id="y-now">🔄 Sincronizar agora</button>
+      <button id="y-link">🔗 Conectar outro aparelho</button>
+      <button id="y-off" class="danger">Desconectar este aparelho</button>
+      <button onclick="this.closest('dialog').close()">Fechar</button>
+    </div>
+    <p class="small">Quem tiver o link ou o código vê e altera as músicas. Mande só para a família.</p>`);
+  showSyncStatus();
+  $('#y-now', d).onclick = syncNow;
+  $('#y-link', d).onclick = async () => {
+    const url = location.origin + location.pathname + '#/sync/' + db.sync.code;
+    try {
+      if (navigator.share) await navigator.share({ title: 'Meu Repertório', url });
+      else { await navigator.clipboard.writeText(url); alert('Link copiado. Mande para o outro aparelho e abra no Chrome.'); }
+    } catch (e) { if (e.name !== 'AbortError') prompt('Copie este link:', url); }
+  };
+  $('#y-off', d).onclick = () => {
+    if (!confirm('Desconectar? As músicas continuam neste aparelho, mas param de sincronizar.')) return;
+    delete db.sync; delete db.meta; sync.error = ''; store(); d.close(); route();
+  };
+}
+async function openSyncLink(code) {
+  history.replaceState(null, '', '#/');
+  viewLibrary();
+  if (db.sync && db.sync.code === code) return syncNow();
+  if (!confirm('Conectar este aparelho ao repertório da família?')) return;
+  if (await connectSync(code)) { route(); alert('Aparelho conectado!'); }
+}
+window.addEventListener('online', () => scheduleSync(0));
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') scheduleSync(0); });
+setInterval(() => { if (document.visibilityState === 'visible') syncNow(); }, 60000);
+// outra aba do mesmo aparelho salvou: usa a versão dela
+window.addEventListener('storage', e => {
+  if (e.key !== STORE || !e.newValue) return;
+  db = load(); applyTheme();
+  if (V) { const s = song(V.s.id); if (s) { V.s = s; if (V.L) V.L = setlist(V.L.id) || V.L; } }
+  refreshView();
+});
 
 if (!db.settings.seeded) {
   db.settings.seeded = true;
@@ -144,7 +362,10 @@ const EXTRA = { 'E#': 5, 'B#': 0, 'Cb': 11, 'Fb': 4 };
 const noteIdx = n => { let i = SH.indexOf(n); if (i < 0) i = FL.indexOf(n); if (i < 0) i = EXTRA[n] ?? -1; return i; };
 const SUF = '(?:m(?!aj)|min)?(?:maj\\d*|M\\d*|\\d+M?|sus\\d*|add\\d*|dim\\d*|aug|º|°|\\+\\d*|[#b]\\d+|-\\d*|\\((?:[#b+\\-]?\\d+M?|M\\d*)(?:[,\\/][#b+\\-]?\\d+M?)*\\))*';
 const CHORD_RE = new RegExp('^([A-G][#b]?)(' + SUF + ')(?:\\/([A-G][#b]?|\\d+))?$');
-const IGNORE_RE = /^(\|+|:?\|\|?:?|-+|~+|\.{2,}|\(?x?\d+x?\)?|\/|%)$/i;
+const IGNORE_RE = /^([()]|\|+|:?\|\|?:?|-+|~+|\.{2,}|\(?x?\d+x?\)?|\/|%)$/i;
+
+// sites costumam pôr caracteres invisíveis no texto copiado
+const cleanText = t => String(t || '').replace(/[\u200B-\u200D\u2060\uFEFF\u00AD]/g, '').replace(/\u00A0/g, ' ').replace(/\r/g, '');
 
 function parseChord(t) {
   let pre = '', post = '', m = t.match(CHORD_RE);
@@ -198,7 +419,7 @@ function renderChordLine(line, s, flats) {
   return out;
 }
 function renderSheet(text, s, flats) {
-  const lines = String(text || '').replace(/\r/g, '').replace(/\t/g, '    ').split('\n');
+  const lines = cleanText(text).replace(/\t/g, '    ').split('\n');
   let html = '';
   for (let i = 0; i < lines.length; i++) {
     const L = lines[i], k = classify(L);
@@ -213,7 +434,7 @@ function renderSheet(text, s, flats) {
   return html;
 }
 function detectKey(text) {
-  for (const L of String(text || '').split('\n')) {
+  for (const L of cleanText(text).split('\n')) {
     if (classify(L) !== 'chords') continue;
     for (const t of splitLabel(L)[1].trim().split(/\s+/)) {
       const c = parseChord(t);
@@ -250,6 +471,7 @@ function route() {
     case 'musica': return viewSong(p[1]);
     case 'lista': return p[2] === 'adicionar' ? viewPicker(p[1]) : viewSetlist(p[1]);
     case 'tocar': return viewSong(null, p[1], +p[2] || 0);
+    case 'sync': return openSyncLink(p[1]);
     default: return viewLibrary();
   }
 }
@@ -265,9 +487,10 @@ function viewLibrary(tab) {
   </header>
   <main class="wrap">
     <div class="tabs">
-      <button class="${lists ? '' : 'on'}" onclick="go('/')">Músicas (${db.songs.length})</button>
-      <button class="${lists ? 'on' : ''}" onclick="go('/listas')">Listas (${db.setlists.length})</button>
+      <button class="${lists ? '' : 'on'}" onclick="go('/')">Músicas (<span id="n-songs">${db.songs.length}</span>)</button>
+      <button class="${lists ? 'on' : ''}" onclick="go('/listas')">Listas (<span id="n-lists">${db.setlists.length}</span>)</button>
     </div>
+    <div class="small syncst" onclick="showSync()">${esc(syncText())}</div>
     ${lists ? `
       <button class="primary" style="width:100%" onclick="newSetlist()">+ Nova lista</button>
       <div class="list">${db.setlists.length ? db.setlists.map(l => `
@@ -331,8 +554,12 @@ function viewEditor(id) {
     const v = k => $('#f-' + k).value.trim();
     if (!v('title')) { alert('Dê um nome para a música.'); $('#f-title').focus(); return; }
     const data = { title: v('title'), artist: v('artist'), key: v('key'), capo: v('capo'), tags: v('tags'),
-                   content: $('#f-content').value.replace(/\s+$/, ''), updatedAt: Date.now() };
-    if (id) { Object.assign(s, data); save(); history.back(); }
+                   content: cleanText($('#f-content').value).replace(/\s+$/, ''), updatedAt: Date.now() };
+    if (id) {
+      let cur = song(id);
+      if (!cur) { cur = s; db.songs.push(s); } // foi excluída em outro aparelho durante a edição
+      Object.assign(cur, data); save(); history.back();
+    }
     else {
       const n = Object.assign({ id: uid(), createdAt: Date.now() }, data);
       db.songs.push(n); save(); location.replace('#/musica/' + n.id);
@@ -399,7 +626,7 @@ function viewSong(id, listId, pos) {
   </div>` : ''}`;
   $('#tools').addEventListener('click', e => {
     const b = e.target.closest('button[data-a]'); if (!b) return;
-    const v = s.view;
+    const v = V.s.view;
     switch (b.dataset.a) {
       case 't-': v.t = (v.t - 1) % 12; break;
       case 't+': v.t = (v.t + 1) % 12; break;
@@ -559,7 +786,7 @@ function viewPicker(id) {
     if (e.target.checked && i < 0) sel.push(sid); else if (!e.target.checked && i >= 0) sel.splice(i, 1);
   });
   $('#q').addEventListener('input', e => { q = norm(e.target.value); draw(); });
-  $('#done').onclick = () => { L.songIds = sel; save(); location.replace('#/lista/' + L.id); };
+  $('#done').onclick = () => { (setlist(id) || L).songIds = sel; save(); location.replace('#/lista/' + L.id); };
   draw();
 }
 
@@ -578,20 +805,22 @@ function showMenu() {
   const d = modal(`
     <h2>Menu</h2>
     <div class="menu">
+      <button id="m-sync">🔄 Sincronizar aparelhos</button>
       <button id="m-exp">💾 Salvar cópia de segurança</button>
       <button id="m-imp">📂 Restaurar cópia de segurança</button>
       <button id="m-help">❓ Como usar</button>
       <button onclick="this.closest('dialog').close()">Fechar</button>
     </div>
-    <p class="small">Última cópia de segurança: ${last}.<br>As músicas ficam guardadas neste aparelho. Faça uma cópia de vez em quando.</p>
+    <p class="small">Última cópia de segurança: ${last}.<br>${db.sync ? 'As músicas ficam neste aparelho e também sincronizadas com os outros.' : 'As músicas ficam guardadas só neste aparelho. Faça uma cópia de vez em quando.'}</p>
     <input type="file" id="m-file" accept=".json,application/json" hidden>`);
+  $('#m-sync', d).onclick = () => { d.close(); showSync(); };
   $('#m-exp', d).onclick = () => { exportBackup(); d.close(); };
   $('#m-imp', d).onclick = () => $('#m-file', d).click();
   $('#m-file', d).onchange = e => { const f = e.target.files[0]; if (f) importBackup(f); d.close(); };
   $('#m-help', d).onclick = () => { d.close(); showHelp(); };
 }
 function exportBackup() {
-  const blob = new Blob([JSON.stringify(db, null, 1)], { type: 'application/json' });
+  const blob = new Blob([JSON.stringify({ songs: db.songs, setlists: db.setlists }, null, 1)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = 'repertorio-' + new Date().toISOString().slice(0, 10) + '.json';
@@ -603,7 +832,7 @@ async function importBackup(file) {
   try {
     const d = JSON.parse(await file.text());
     if (!Array.isArray(d.songs)) throw new Error();
-    const merge = (arr, items) => items.forEach(x => { const i = arr.findIndex(y => y.id === x.id); i >= 0 ? arr[i] = x : arr.push(x); });
+    const merge = (arr, items) => items.filter(x => ID_RE.test(x.id)).forEach(x => { const i = arr.findIndex(y => y.id === x.id); i >= 0 ? arr[i] = x : arr.push(x); });
     merge(db.songs, d.songs);
     merge(db.setlists, d.setlists || []);
     save();
@@ -621,6 +850,7 @@ function showHelp() {
       <li><b>Rolar sozinho:</b> toque no botão ▶ redondo. − e + mudam a velocidade.</li>
       <li><b>Listas:</b> monte a ordem das músicas de um show ou culto e passe com ◀ ▶.</li>
       <li><b>Pedal bluetooth:</b> funciona para virar a página.</li>
+      <li><b>Sincronizar:</b> no menu ☰, conecte os aparelhos com o código da família para as músicas ficarem iguais em todos.</li>
       <li><b>Cópia de segurança:</b> no menu ☰, salve uma cópia de vez em quando.</li>
     </ol>
     <button class="primary" style="width:100%" onclick="this.closest('dialog').close()">Entendi</button>`);
@@ -628,6 +858,7 @@ function showHelp() {
 
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js');
 route();
+scheduleSync(0);
 </script>
 </body>
 </html>

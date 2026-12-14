@@ -1,7 +1,8 @@
 # Meu Repertório
 
 App web para guardar cifras e montar listas de músicas, feito para usar no tablet.
-Não precisa de servidor nem de banco de dados: as músicas ficam salvas no próprio tablet.
+As músicas ficam salvas no aparelho e funcionam sem internet. Com o código da família,
+são sincronizadas entre os aparelhos (menu ☰ → Sincronizar aparelhos).
 
 ## Publicar (grátis)
 
@@ -21,7 +22,13 @@ O site precisa estar em **https** para instalar na tela inicial, funcionar sem i
 
 - As músicas ficam guardadas **no navegador do tablet**. Se limparem os dados do Chrome, elas somem.
   Use **☰ → Salvar cópia de segurança** de vez em quando e guarde o arquivo (Drive, WhatsApp, etc.).
-- Ao publicar uma versão nova, troque `repertorio-v1` em `sw.js` (ex.: `repertorio-v2`) para o tablet atualizar.
+- Ao publicar uma versão nova, troque `repertorio-v2` em `sw.js` (ex.: `repertorio-v3`) para o tablet atualizar.
+
+## Sincronização
+
+- Banco: projeto Supabase `repertorio`, função `sync_repertorio` (veja `banco.sql`). As tabelas não têm acesso direto.
+- O banco guarda só o hash do código. **Nunca coloque o código neste repositório**, que é público.
+- Se duas pessoas mudam a mesma música, vale a mudança mais recente.
 
 ## Testar no computador
 
