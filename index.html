@@ -66,6 +66,7 @@ textarea{font-family:ui-monospace,"Roboto Mono","Droid Sans Mono",Consolas,monos
 .sec{color:var(--sec);font-weight:700}
 .ln.tab{color:var(--muted)}
 .ch{cursor:pointer}
+.uk-bar{display:flex;gap:8px;padding:12px 16px 0}
 .uk-row{display:flex;flex-wrap:wrap;gap:8px;padding:12px 16px 0}
 .uk-row:empty{display:none}
 @media (max-width:640px){.uk-row{flex-wrap:nowrap;overflow-x:auto}.uk-row .uk{flex:none}}
@@ -471,8 +472,11 @@ function keyNow(s) {
   return transposeTok(k, t, useFlats(k, t));
 }
 
-// ---------- ukulele (afinação G C E A) ----------
-const UKE = [7, 0, 4, 9];
+// ---------- desenhos dos acordes ----------
+const UKE = [7, 0, 4, 9];              // Sol Dó Mi Lá
+const GTR = [4, 9, 2, 7, 11, 4];       // Mi Lá Ré Sol Si Mi
+const INST = { uke: 'Ukulele', gtr: 'Violão' };
+const inst = () => db.settings.inst === 'gtr' ? 'gtr' : 'uke'; // cada aparelho escolhe o seu
 const UKE_TYPES = ['', '7', 'm', 'm7', 'dim', 'aug', '6', '7M', '7(9)'];
 // posições mais usadas, na ordem de UKE_TYPES, uma linha por nota (C, C#, D…); cada número é a casa em G C E A
 const UKE_TABLE = [
@@ -489,6 +493,20 @@ const UKE_TABLE = [
   '3211 1211 3111 1111 0101 3221 0211 3210 1213',
   '4322 2322 4222 2222 1212 0332 1322 4321 2324'
 ].map(l => l.split(' '));
+// violão: posições abertas mais usadas (x = corda que não se toca)
+const GTR_OPEN = {
+  C: 'x32010', C7: 'x32310', C7M: 'x32000', C6: 'x32210', C9: 'x32030', 'C7(9)': 'x3233x', C4: 'x33011', Caug: 'x32110',
+  D: 'xx0232', Dm: 'xx0231', D7: 'xx0212', Dm7: 'xx0211', D7M: 'xx0222', D9: 'x54230', D4: 'xx0233', D6: 'xx0202', Dm6: 'xx0201', Daug: 'xx0332', Ddim: 'xx0101', Dsus2: 'xx0230', 'D7(4)': 'xx0213',
+  E: '022100', Em: '022000', E7: '020100', Em7: '020000', E7M: '021100', E6: '022120', Em6: '022020', E4: '022200', 'E7(4)': '020200', E9: '022102', 'E7(9)': '020102', Eaug: '032110', Edim: 'xx2323',
+  F: '133211', F7M: 'xx3210', G: '320003', G7: '320001', G7M: '320002', G6: '320000', G4: '3x0013', G9: '320203',
+  A: 'x02220', Am: 'x02210', A7: 'x02020', Am7: 'x02010', A7M: 'x02120', A6: 'x02222', Am6: 'x02212', A4: 'x02230', Asus2: 'x02200', 'A7(4)': 'x02030', A9: 'x02420', Aaug: 'x03221',
+  B7: 'x21202', 'C/G': '332010', 'C/E': '032010', 'C/B': 'x22010', 'D/F#': '200232', 'D/A': 'x00232', 'G/B': 'x20003', 'G/D': 'xx0003', 'A/C#': 'x42220', 'A/E': '002220', 'E/G#': '422100', 'F/C': 'x33211', 'Am/G': '302210', 'Am/E': '002210', 'Em/D': 'xx0000', 'Dm/F': 'xx3231', 'Eb/G': 'xx5343'
+};
+// violão: formas que andam pelo braço, com a tônica na 6ª ou na 5ª corda ("-" = começa uma casa antes da tônica)
+const GTR_MOVE = {
+  '': ['022100', 'x02220'], m: ['022000', 'x02210'], 7: ['020100', 'x02020'], m7: ['020000', 'x02010'], '7M': ['0x110x', 'x02120'], 6: ['-1x021x', ''],
+  4: ['022200', 'x02230'], '7(4)': ['020200', 'x02030'], m6: ['022020', ''], dim: ['-1x010x', '-x1202x'], 'm7(b5)': ['-1x110x', 'x0101x'], '7(9)': ['', '-x1011x'], sus2: ['', 'x02200']
+};
 const CHORD_PART = /^(maj7?|7M|M7?|7\+|sus[24]?|add\d+|dim7?|aug|º|°|[#b+\-]?\d+[+\-]?|\+|-)/;
 // notas do acorde em semitons a partir da tônica: all = todas, need = as que não podem faltar
 function chordTones(c) {
@@ -524,12 +542,19 @@ function chordTones(c) {
   if (all.size <= 4) all.forEach(x => { if (x !== 7 || all.size <= 3) need.add(x); });
   return { all, need };
 }
-const ukeCache = {};
-// posições possíveis, da mais fácil para a mais difícil
-function ukeShapes(name) {
-  if (ukeCache[name]) return ukeCache[name];
-  const c = parseChord(name); if (!c) return [];
-  const tones = chordTones(c); if (!tones) return ukeCache[name] = [];
+const sameSet = (x, y) => x.size === y.size && [...x].every(v => y.has(v));
+const tonesOf = suf => chordTones(parseChord('C' + suf)).all;
+const shapeCache = {};
+// posições possíveis no instrumento, da mais usada/fácil para a mais difícil; -1 = corda que não se toca
+function shapes(name, ins = inst()) {
+  const key = ins + name;
+  if (shapeCache[key]) return shapeCache[key];
+  const c = parseChord(name), tones = c && chordTones(c);
+  if (!tones) return shapeCache[key] = [];
+  const list = (ins === 'gtr' ? gtrShapes : ukeShapes)(c, tones), seen = new Set();
+  return shapeCache[key] = list.filter(f => !seen.has(f.join()) && seen.add(f.join())).slice(0, ins === 'gtr' ? 5 : 4);
+}
+function ukeShapes(c, tones) {
   const root = noteIdx(c.root), found = [], opts = UKE.map(o => {
     const l = []; for (let f = 0; f <= 10; f++) if (tones.all.has((o + f - root + 12) % 12)) l.push(f); return l;
   });
@@ -542,56 +567,99 @@ function ukeShapes(name) {
     found.push({ fr, cost: hi * 1.2 + (hi - lo) + Math.min(on.length, above + 1) + (pcs.has(0) ? 0 : 2) });
   }
   found.sort((x, y) => x.cost - y.cost);
-  let shapes = found.map(f => f.fr);
-  const same = (x, y) => x.size === y.size && [...x].every(v => y.has(v));
-  const ti = UKE_TYPES.findIndex(t => same(chordTones(parseChord('C' + t)).all, tones.all));
-  if (ti >= 0) {
-    const first = [...UKE_TABLE[root][ti]].map(Number);
-    shapes = [first, ...shapes.filter(f => f.join() !== first.join())];
+  const ti = UKE_TYPES.findIndex(t => sameSet(tonesOf(t), tones.all));
+  return [...(ti >= 0 ? [[...UKE_TABLE[root][ti]].map(Number)] : []), ...found.map(f => f.fr)];
+}
+// pestana: casa mais baixa presa em 2 ou mais cordas, sem corda solta no meio
+function barre(fr) {
+  const on = fr.filter(f => f > 0); if (on.length < 5) return null;
+  const lo = Math.min(...on), a = fr.indexOf(lo), b = fr.lastIndexOf(lo);
+  return a < b && !fr.slice(a, b + 1).includes(0) ? { fret: lo, from: a, to: b } : null;
+}
+function fingers(fr) { const b = barre(fr), on = fr.filter(f => f > 0); return b ? 1 + on.filter(f => f > b.fret).length : on.length; }
+function gtrShapes(c, tones) {
+  const root = noteIdx(c.root), slash = /^[A-G]/.test(c.bass), bass = slash ? noteIdx(c.bass) : root;
+  const ok = (o, f) => f === -1 || tones.all.has((o + f - root + 12) % 12);
+  const first = [], parse = s => [...s].map(x => x === 'x' ? -1 : +x);
+  for (const n in GTR_OPEN) {
+    const k = parseChord(n);
+    if (noteIdx(k.root) === root && (/^[A-G]/.test(k.bass) ? noteIdx(k.bass) : noteIdx(k.root)) === bass && sameSet(chordTones(k).all, tones.all)) first.push(parse(GTR_OPEN[n]));
   }
-  return ukeCache[name] = shapes.slice(0, 4);
+  if (!slash) for (const t in GTR_MOVE) {
+    if (!sameSet(tonesOf(t), tones.all)) continue;
+    GTR_MOVE[t].map((s, i) => ({ s, r: (root - GTR[i] + 12) % 12 })).filter(x => x.s && x.r <= 7 && (x.r || x.s[0] !== '-')).sort((x, y) => x.r - y.r)
+      .forEach(({ s, r }) => first.push(parse(s.replace('-', '')).map(f => f < 0 ? f : f + r - (s[0] === '-' ? 1 : 0))));
+  }
+  const found = [];
+  for (let p = 1; p <= 9; p++) {
+    const opts = GTR.map(o => {
+      const l = [-1];
+      for (const f of [0, p, p + 1, p + 2, p + 3]) if (ok(o, f) || (slash && (o + f) % 12 === bass)) l.push(f);
+      return l;
+    });
+    const walk = (fr, i) => {
+      if (i < 6) { for (const f of opts[i]) walk([...fr, f], i + 1); return; }
+      const on = fr.filter(f => f > 0), snd = fr.filter(f => f >= 0), b = fr.findIndex(f => f >= 0);
+      if (snd.length < 4 || (on.length && Math.min(...on) !== p) || (!on.length && p > 1)) return;
+      if ((GTR[b] + fr[b]) % 12 !== bass) return;
+      if (fr.some((f, j) => j > b && !ok(GTR[j], f))) return; // nota do baixo fora do acorde só na corda mais grave
+      const rest = fr.slice(b), inner = rest.slice(0, 5 - b).filter(f => f < 0).length, top = rest.at(-1) < 0 ? 1 : 0;
+      if (inner + top > 1 || fingers(fr) > 4) return;
+      const pcs = new Set(fr.map((f, j) => f < 0 ? -1 : (GTR[j] + f - root + 12) % 12));
+      if (![...tones.need].every(t => pcs.has(t))) return;
+      const hi = Math.max(0, ...on), open = snd.length - on.length;
+      found.push({ fr, cost: hi * 1.2 + (hi - p) + fingers(fr) + (barre(fr) ? 1.5 : 0) + (inner + top) * 2.5 + (6 - snd.length) * 0.7 + (hi > 4 ? open * 3 : 0) });
+    };
+    walk([], 0);
+  }
+  found.sort((x, y) => x.cost - y.cost);
+  return [...first, ...found.map(f => f.fr)];
 }
-function ukeSVG(fr) {
-  const hi = Math.max(...fr), base = hi > 5 ? Math.min(...fr.filter(Boolean)) : 1;
-  const x = i => 16 + i * 16, y = f => 18 + f * 18;
+function chordSVG(fr) {
+  const n = fr.length, on = fr.filter(f => f > 0), hi = Math.max(0, ...on), base = hi > 5 ? Math.min(...on) : 1;
+  const gap = n > 4 ? 11 : 16, r = n > 4 ? 5 : 6.5, x = i => (n > 4 ? 14 : 16) + i * gap, y = f => 18 + f * 18;
   let g = '';
-  for (let i = 0; i < 4; i++) g += `<line x1="${x(i)}" y1="${y(0)}" x2="${x(i)}" y2="${y(5)}"/>`;
-  for (let f = 0; f <= 5; f++) g += `<line x1="${x(0)}" y1="${y(f)}" x2="${x(3)}" y2="${y(f)}"${f === 0 && base === 1 ? ' stroke-width="4"' : ''}/>`;
+  for (let i = 0; i < n; i++) g += `<line x1="${x(i)}" y1="${y(0)}" x2="${x(i)}" y2="${y(5)}"/>`;
+  for (let f = 0; f <= 5; f++) g += `<line x1="${x(0)}" y1="${y(f)}" x2="${x(n - 1)}" y2="${y(f)}"${f === 0 && base === 1 ? ' stroke-width="4"' : ''}/>`;
+  const b = n > 4 && barre(fr), cy = f => y(f - base + 1) - 9;
+  if (b) g += `<line x1="${x(b.from)}" y1="${cy(b.fret)}" x2="${x(b.to)}" y2="${cy(b.fret)}" stroke-width="${r * 2}" stroke-linecap="round"/>`;
   fr.forEach((f, i) => {
-    g += f ? `<circle cx="${x(i)}" cy="${y(f - base + 1) - 9}" r="6.5" fill="currentColor" stroke="none"/>`
-           : `<circle cx="${x(i)}" cy="9" r="4" fill="none"/>`;
+    g += f > 0 ? `<circle cx="${x(i)}" cy="${cy(f)}" r="${r}" fill="currentColor" stroke="none"/>`
+      : f === 0 ? `<circle cx="${x(i)}" cy="9" r="${n > 4 ? 3.5 : 4}" fill="none"/>`
+      : `<path d="M${x(i) - 3} 6l6 6m0-6l-6 6"/>`;
   });
-  if (base > 1) g += `<text x="72" y="${y(1) - 4}" font-size="13" fill="currentColor" stroke="none">${base}ª</text>`;
-  return `<svg viewBox="0 0 88 112" stroke="currentColor" stroke-width="1.3" role="img" aria-label="Casas ${fr.join(' ')}">${g}</svg>`;
+  if (base > 1) g += `<text x="${x(n - 1) + 7}" y="${y(1) - 4}" font-size="12" fill="currentColor" stroke="none">${base}ª</text>`;
+  return `<svg viewBox="0 0 88 112" stroke="currentColor" stroke-width="1.3" role="img" aria-label="Casas ${fr.map(f => f < 0 ? 'x' : f).join(' ')}">${g}</svg>`;
 }
-const ukeIndex = name => Math.min((db.settings.uke || {})[name] || 0, Math.max(0, ukeShapes(name).length - 1));
-function ukeCard(name) {
-  const sh = ukeShapes(name), i = ukeIndex(name);
+const shapeIndex = name => Math.min((db.settings[inst()] || {})[name] || 0, Math.max(0, shapes(name).length - 1));
+function chordCard(name) {
+  const sh = shapes(name), i = shapeIndex(name);
   if (!sh.length) return `<div class="uk"><b>${esc(name)}</b><div class="small uk-none">sem desenho</div></div>`;
-  return `<button class="uk" data-uk="${esc(name)}"><b>${esc(name)}</b>${ukeSVG(sh[i])}<span class="small">${sh.length > 1 ? `${i + 1}/${sh.length}` : ''}</span></button>`;
+  return `<button class="uk" data-uk="${esc(name)}"><b>${esc(name)}</b>${chordSVG(sh[i])}<span class="small">${sh.length > 1 ? `${i + 1}/${sh.length}` : ''}</span></button>`;
 }
 // toque no desenho: mostra outra posição do mesmo acorde e lembra a escolha
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-uk]'); if (!b) return;
-  const name = b.dataset.uk, n = ukeShapes(name).length;
-  db.settings.uke = Object.assign({}, db.settings.uke, { [name]: (ukeIndex(name) + 1) % n });
+  const name = b.dataset.uk, n = shapes(name).length;
+  db.settings[inst()] = Object.assign({}, db.settings[inst()], { [name]: (shapeIndex(name) + 1) % n });
   store();
-  document.querySelectorAll('[data-uk]').forEach(x => { if (x.dataset.uk === name) x.outerHTML = ukeCard(name); });
+  document.querySelectorAll('[data-uk]').forEach(x => { if (x.dataset.uk === name) x.outerHTML = chordCard(name); });
 });
 const plainChord = t => { const c = parseChord(t); return c ? c.root + c.suf + (c.bass ? '/' + c.bass : '') : t; };
 function showChord(name) {
-  modal(`<h2>Ukulele</h2><div class="uk-big">${ukeCard(name)}</div>
-    <p class="small" style="text-align:center">${ukeShapes(name).length > 1 ? 'Toque no desenho para ver outra posição.' : ''}</p>
+  modal(`<h2>${INST[inst()]}</h2><div class="uk-big">${chordCard(name)}</div>
+    <p class="small" style="text-align:center">${shapes(name).length > 1 ? 'Toque no desenho para ver outra posição.' : ''}</p>
     <button style="width:100%" onclick="this.closest('dialog').close()">Fechar</button>`);
 }
 function viewChords(r) {
-  const root = Math.max(0, Math.min(11, +r || 0)), names = ['C','C#','D','Eb','E','F','F#','G','Ab','A','Bb','B'];
+  const root = Math.max(0, Math.min(11, +r || 0)), names = ['C','C#','D','Eb','E','F','F#','G','Ab','A','Bb','B'], gtr = inst() === 'gtr';
   app.innerHTML = `
-  <header class="top"><button onclick="go('/')" aria-label="Voltar">←</button><h1>Acordes de ukulele</h1></header>
+  <header class="top"><button onclick="go('/')" aria-label="Voltar">←</button><h1>Acordes de ${INST[inst()].toLowerCase()}</h1></header>
   <main class="wrap">
+    <div class="tabs">${Object.keys(INST).map(k => `<button class="${k === inst() ? 'on' : ''}" onclick="db.settings.inst='${k}';store();viewChords(${root})">${INST[k]}</button>`).join('')}</div>
     <div class="roots">${names.map((n, i) => `<button class="${i === root ? 'on' : ''}" onclick="location.replace('#/acordes/${i}')">${n}</button>`).join('')}</div>
-    <div class="uk-grid">${[...UKE_TYPES, 'sus4', 'sus2', '9', 'm6', 'm7(b5)'].map(t => ukeCard(names[root] + t)).join('')}</div>
-    <p class="small">Cordas da esquerda para a direita: Sol, Dó, Mi, Lá. ○ é corda solta. Toque num desenho para ver outra posição.</p>
+    <div class="uk-grid">${[...UKE_TYPES, '4', 'sus2', '9', 'm6', 'm7(b5)', '7(4)'].map(t => chordCard(names[root] + t)).join('')}</div>
+    <p class="small">Cordas da esquerda para a direita: ${gtr ? 'Mi (grave), Lá, Ré, Sol, Si, Mi (aguda)' : 'Sol, Dó, Mi, Lá'}. ○ é corda solta${gtr ? ' e × é corda que não se toca. A barra é pestana' : ''}. Toque num desenho para ver outra posição.</p>
   </main>`;
 }
 
@@ -754,12 +822,12 @@ function viewSong(id, listId, pos) {
       <div class="gb"><span class="lbl">Tom</span><button data-a="t-">−</button><b class="val key" id="v-key"></b><button data-a="t+">+</button></div>
       <div class="gb"><span class="lbl">Letra</span><button data-a="f-">A−</button><button data-a="f+">A+</button><button data-a="fit" title="Ajustar à tela">↔</button></div>
       <div class="gb"><span class="lbl">Rolagem</span><button data-a="s-">−</button><b class="val" id="v-spd"></b><button data-a="s+">+</button></div>
-      <button data-a="uke" id="v-uke">Ukulele</button>
       <button data-a="cols" id="v-cols">▥ Colunas</button>
       <button data-a="theme" aria-label="Claro / escuro">◐</button>
     </div>
   </header>
   ${s.capo ? `<span class="capo">Capotraste na ${esc(s.capo)}ª casa</span>` : ''}
+  <div class="uk-bar" id="insts">${Object.keys(INST).map(k => `<button data-a="inst" data-i="${k}">${INST[k]}</button>`).join('')}</div>
   <div class="uk-row" id="ukes"></div>
   <div class="sheet" id="sheet"></div>
   <button class="fab" id="fab" onclick="toggleScroll()" aria-label="Rolagem automática">▶</button>
@@ -767,7 +835,7 @@ function viewSong(id, listId, pos) {
     <button onclick="nextSong(-1)" ${prev ? '' : 'disabled'}>◀ ${prev ? esc(prev.title) : ''}</button>
     <button onclick="nextSong(1)" ${next ? '' : 'disabled'}>${next ? esc(next.title) : ''} ▶</button>
   </div>` : ''}`;
-  $('#tools').addEventListener('click', e => {
+  for (const el of [$('#tools'), $('#insts')]) el.addEventListener('click', e => {
     const b = e.target.closest('button[data-a]'); if (!b) return;
     const v = V.s.view;
     switch (b.dataset.a) {
@@ -778,7 +846,9 @@ function viewSong(id, listId, pos) {
       case 'fit': return fitWidth();
       case 's-': v.sp = Math.max(1, v.sp - 1); break;
       case 's+': v.sp = Math.min(10, v.sp + 1); break;
-      case 'uke': db.settings.hideUke = !db.settings.hideUke; break;
+      case 'inst': // tocar no que já está ligado esconde os desenhos
+        db.settings.hideUke = !db.settings.hideUke && inst() === b.dataset.i;
+        db.settings.inst = b.dataset.i; break;
       case 'cols': db.settings.cols = !db.settings.cols; break;
       case 'theme': toggleTheme(); break;
     }
@@ -794,8 +864,8 @@ function draw() {
   sh.style.fontSize = s.view.fs + 'px';
   sh.classList.toggle('cols', !!db.settings.cols);
   const names = [...new Set([...sh.querySelectorAll('.ch')].map(c => plainChord(c.textContent)))];
-  $('#ukes').innerHTML = db.settings.hideUke ? '' : names.map(ukeCard).join('');
-  $('#v-uke').style.fontWeight = db.settings.hideUke ? '' : '700';
+  $('#ukes').innerHTML = db.settings.hideUke ? '' : names.map(chordCard).join('');
+  document.querySelectorAll('#insts [data-i]').forEach(b => b.classList.toggle('primary', !db.settings.hideUke && b.dataset.i === inst()));
   $('#v-cols').style.fontWeight = db.settings.cols ? '700' : '';
   $('#v-key').textContent = keyNow(s) || '0';
   $('#v-spd').textContent = s.view.sp;
@@ -954,7 +1024,7 @@ function showMenu() {
     <h2>Menu</h2>
     <div class="menu">
       <button id="m-sync">🔄 Sincronizar aparelhos</button>
-      <button id="m-uke">🎵 Acordes de ukulele</button>
+      <button id="m-uke">🎵 Acordes de ukulele e violão</button>
       <button id="m-exp">💾 Salvar cópia de segurança</button>
       <button id="m-imp">📂 Restaurar cópia de segurança</button>
       <button id="m-help">❓ Como usar</button>
@@ -998,7 +1068,7 @@ function showHelp() {
       <li><b>Tom:</b> use − e + para subir ou descer. O tom escolhido fica salvo na música.</li>
       <li><b>Letra:</b> A− e A+ mudam o tamanho; ↔ ajusta para caber na tela.</li>
       <li><b>Rolar sozinho:</b> toque no botão ▶ redondo. − e + mudam a velocidade.</li>
-      <li><b>Ukulele:</b> os desenhos dos acordes aparecem em cima da cifra e mudam junto com o tom. Toque num acorde da letra para ver o desenho dele, e no desenho para ver outra posição.</li>
+      <li><b>Acordes:</b> escolha <b>Ukulele</b> ou <b>Violão</b> em cima da cifra. Os desenhos aparecem em cima da cifra e mudam junto com o tom; toque de novo no mesmo botão para esconder. Toque num acorde da letra para ver o desenho dele, e no desenho para ver outra posição.</li>
       <li><b>Listas:</b> monte a ordem das músicas de um show ou culto e passe com ◀ ▶.</li>
       <li><b>Pedal bluetooth:</b> funciona para virar a página.</li>
       <li><b>Sincronizar:</b> no menu ☰, conecte os aparelhos com o código da família para as músicas ficarem iguais em todos.</li>
