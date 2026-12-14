@@ -1,0 +1,633 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#c2410c">
+<title>Meu Repertório</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{--bg:#f6f4ef;--card:#fff;--fg:#1d1d1f;--muted:#6b6b70;--line:#e3e0d8;--accent:#c2410c;--chord:#c2410c;--sec:#1d4ed8;--btn:#ebe7df}
+:root[data-theme=dark]{--bg:#121417;--card:#1c1f24;--fg:#ececec;--muted:#9aa0a6;--line:#2c3036;--accent:#ea580c;--chord:#fbbf24;--sec:#60a5fa;--btn:#262a30}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--fg);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-tap-highlight-color:transparent}
+button{font:inherit;font-size:17px;color:inherit;background:var(--btn);border:0;border-radius:12px;padding:10px 16px;min-height:48px;min-width:48px;cursor:pointer;flex:none}
+button:active{filter:brightness(.9)}
+button.primary{background:var(--accent);color:#fff;font-weight:600}
+button.danger{color:#dc2626}
+button.ghost{background:transparent}
+.top{position:sticky;top:0;z-index:10;background:var(--bg);border-bottom:1px solid var(--line);padding:10px 16px;display:flex;gap:8px;align-items:center}
+h1{font-size:22px;margin:0;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wrap{max-width:900px;margin:0 auto;padding:16px 16px 120px}
+input,textarea{font:inherit;font-size:18px;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;width:100%}
+input:focus,textarea:focus{outline:2px solid var(--accent);outline-offset:-1px}
+textarea{font-family:ui-monospace,"Roboto Mono","Droid Sans Mono",Consolas,monospace;font-size:15px;min-height:55vh;white-space:pre;overflow-wrap:normal;overflow-x:auto;line-height:1.35}
+.tabs{display:flex;gap:8px;margin:0 0 14px}
+.tabs button{flex:1}
+.tabs button.on{background:var(--fg);color:var(--bg);font-weight:600}
+.list{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+.item{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 16px;display:flex;align-items:center;gap:12px;cursor:pointer;min-height:64px}
+.item .grow{flex:1;min-width:0}
+.item .t{font-size:19px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.item .a{color:var(--muted);font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.item .k{font-weight:700;color:var(--chord);font-family:ui-monospace,monospace;font-size:18px}
+.item .n{color:var(--muted);font-weight:700;width:28px;text-align:right}
+.item button{min-width:44px;padding:8px}
+.item input[type=checkbox]{width:28px;height:28px;flex:none;accent-color:var(--accent)}
+.empty{text-align:center;color:var(--muted);padding:40px 16px;line-height:1.6;font-size:17px}
+.form label{display:block;margin-bottom:14px;font-weight:600;font-size:15px;color:var(--muted)}
+.form label input,.form label textarea{margin-top:6px;color:var(--fg);font-weight:400}
+.form .row{display:flex;gap:12px;flex-wrap:wrap}
+.form .row label{flex:1 1 200px}
+.form .row label.sm{flex:0 1 130px}
+.hint{display:block;font-weight:400;font-size:14px;margin-top:2px}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+/* leitor */
+.vbar{flex-direction:column;align-items:stretch;padding:8px 12px;gap:8px}
+.vrow{display:flex;gap:8px;align-items:center}
+.vtitle{flex:1;min-width:0}
+.vtitle .t{font-size:20px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vtitle .a{color:var(--muted);font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tools{overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
+.tools::-webkit-scrollbar{display:none}
+.tools.hide{display:none}
+.gb{display:flex;align-items:center;gap:4px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:4px 4px 4px 10px;flex:none}
+.gb .lbl{font-size:13px;color:var(--muted);margin-right:2px}
+.gb button{min-width:46px;padding:8px 10px}
+.val{min-width:46px;text-align:center;font-family:ui-monospace,monospace;font-size:19px}
+.val.key{color:var(--chord)}
+.sheet{font-family:ui-monospace,"Roboto Mono","Droid Sans Mono",Consolas,monospace;line-height:1.35;padding:16px 16px 45vh;overflow-x:auto}
+.sheet.cols{column-count:2;column-gap:40px;column-rule:1px solid var(--line)}
+.ln{white-space:pre;min-height:1.35em}
+.grp{break-inside:avoid}
+.ch{color:var(--chord);font-weight:700}
+.sec{color:var(--sec);font-weight:700}
+.ln.tab{color:var(--muted)}
+.capo{display:inline-block;margin:12px 16px 0;padding:4px 10px;border-radius:8px;background:var(--btn);font-size:15px}
+.fab{position:fixed;right:20px;bottom:calc(20px + env(safe-area-inset-bottom));width:76px;height:76px;border-radius:50%;background:var(--accent);color:#fff;font-size:28px;box-shadow:0 6px 20px rgba(0,0,0,.3);z-index:20}
+.snav{position:fixed;left:12px;bottom:calc(20px + env(safe-area-inset-bottom));display:flex;gap:8px;z-index:20;max-width:calc(100% - 120px)}
+.snav button{background:var(--card);border:1px solid var(--line);box-shadow:0 4px 14px rgba(0,0,0,.2);max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.snav button:disabled{opacity:.35}
+dialog{border:0;border-radius:18px;background:var(--card);color:var(--fg);padding:20px;width:calc(100% - 32px);max-width:500px}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+dialog h2{margin:0 0 12px;font-size:20px}
+dialog .menu{display:flex;flex-direction:column;gap:8px}
+dialog .menu button{text-align:left}
+dialog p,dialog li{line-height:1.5}
+.small{font-size:14px;color:var(--muted)}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+// ---------- utilidades ----------
+const $ = (s, el = document) => el.querySelector(s);
+const app = $('#app');
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const norm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+const go = h => { location.hash = h; };
+
+// ---------- armazenamento ----------
+const STORE = 'repertorio.v1';
+let db = load();
+function load() {
+  try {
+    const d = JSON.parse(localStorage.getItem(STORE));
+    if (d && Array.isArray(d.songs)) return Object.assign({ setlists: [], settings: {} }, d);
+  } catch (e) {}
+  return { songs: [], setlists: [], settings: { theme: 'light' } };
+}
+function save() {
+  try { localStorage.setItem(STORE, JSON.stringify(db)); }
+  catch (e) { alert('Não foi possível salvar: ' + e.message); }
+}
+if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
+const song = id => db.songs.find(s => s.id === id);
+const setlist = id => db.setlists.find(l => l.id === id);
+function applyTheme() { document.documentElement.dataset.theme = db.settings.theme || 'light'; }
+function toggleTheme() { db.settings.theme = db.settings.theme === 'dark' ? 'light' : 'dark'; save(); applyTheme(); }
+applyTheme();
+
+if (!db.settings.seeded) {
+  db.settings.seeded = true;
+  db.songs.push({
+    id: uid(), title: 'Exemplo – como usar', artist: 'Pode apagar depois', key: '', capo: '', tags: 'exemplo',
+    content: `[Intro] G  D/F#  Em  C
+
+[Primeira Parte]
+G               D/F#
+  Esta é uma música de exemplo
+Em              C
+  Use os botões de Tom para transpor
+G              D
+  Aumente a letra com A+ e A−
+C              D7(9)     G
+  E toque no ▶ para rolar sozinho
+
+[Refrão]
+C        G/B      Am7
+  Quando terminar, apague
+D4     D        G
+  e cole as suas cifras`,
+    createdAt: Date.now(), updatedAt: Date.now()
+  });
+  save();
+}
+
+// ---------- acordes ----------
+const SH = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+const FL = ['C','Db','D','Eb','E','F','Gb','G','Ab','A','Bb','B'];
+const EXTRA = { 'E#': 5, 'B#': 0, 'Cb': 11, 'Fb': 4 };
+const noteIdx = n => { let i = SH.indexOf(n); if (i < 0) i = FL.indexOf(n); if (i < 0) i = EXTRA[n] ?? -1; return i; };
+const SUF = '(?:m(?!aj)|min)?(?:maj\\d*|M\\d*|\\d+M?|sus\\d*|add\\d*|dim\\d*|aug|º|°|\\+\\d*|[#b]\\d+|-\\d*|\\((?:[#b+\\-]?\\d+M?|M\\d*)(?:[,\\/][#b+\\-]?\\d+M?)*\\))*';
+const CHORD_RE = new RegExp('^([A-G][#b]?)(' + SUF + ')(?:\\/([A-G][#b]?|\\d+))?$');
+const IGNORE_RE = /^(\|+|:?\|\|?:?|-+|~+|\.{2,}|\(?x?\d+x?\)?|\/|%)$/i;
+
+function parseChord(t) {
+  let pre = '', post = '', m = t.match(CHORD_RE);
+  if (!m) {
+    const p = t.match(/^(\(?)(.+?)(\)?)$/);
+    if (p && (p[1] || p[3])) { pre = p[1]; post = p[3]; m = p[2].match(CHORD_RE); }
+  }
+  return m ? { pre, root: m[1], suf: m[2], bass: m[3] || '', post } : null;
+}
+function shiftNote(n, s, flats) { const i = noteIdx(n); return i < 0 ? n : (flats ? FL : SH)[((i + s) % 12 + 12) % 12]; }
+function transposeTok(t, s, flats) {
+  const c = parseChord(t);
+  if (!c || !s) return t;
+  const bass = c.bass ? '/' + (/^\d/.test(c.bass) ? c.bass : shiftNote(c.bass, s, flats)) : '';
+  return c.pre + shiftNote(c.root, s, flats) + c.suf + bass + c.post;
+}
+// separa rótulos como "[Refrão]" ou "Intro:" do resto da linha
+function splitLabel(line) {
+  const m = line.match(/^(\s*(?:\[[^\]]*\]|[A-Za-zÀ-ÿ]+(?:\s[A-Za-zÀ-ÿ]+)?\s*:))(.*)$/);
+  return m ? [m[1], m[2]] : ['', line];
+}
+function classify(line) {
+  if (!line.trim()) return 'blank';
+  if (/^\s*[eBGDAE]\s*[|:]/.test(line) && /[-–]{3,}/.test(line)) return 'tab';
+  const [lab, rest] = splitLabel(line);
+  const toks = rest.trim().split(/\s+/).filter(Boolean);
+  if (!toks.length) return lab ? 'section' : 'lyric';
+  let n = 0;
+  for (const t of toks) {
+    if (parseChord(t)) n++;
+    else if (!IGNORE_RE.test(t)) return 'lyric';
+  }
+  return n ? 'chords' : (lab ? 'section' : 'lyric');
+}
+// transpõe mantendo os acordes alinhados com a letra
+function renderChordLine(line, s, flats) {
+  const [lab, rest] = splitLabel(line);
+  let out = lab ? `<span class="sec">${esc(lab)}</span>` : '', debt = 0, m;
+  const re = /(\s+)|(\S+)/g;
+  while ((m = re.exec(rest))) {
+    if (m[1]) {
+      const sp = m[1].length, ns = Math.max(1, sp - debt);
+      debt -= sp - ns;
+      out += ' '.repeat(ns);
+    } else if (parseChord(m[2])) {
+      const nt = transposeTok(m[2], s, flats);
+      debt += nt.length - m[2].length;
+      out += `<span class="ch">${esc(nt)}</span>`;
+    } else out += esc(m[2]);
+  }
+  return out;
+}
+function renderSheet(text, s, flats) {
+  const lines = String(text || '').replace(/\r/g, '').replace(/\t/g, '    ').split('\n');
+  let html = '';
+  for (let i = 0; i < lines.length; i++) {
+    const L = lines[i], k = classify(L);
+    if (k === 'chords') {
+      let g = `<div class="ln">${renderChordLine(L, s, flats)}</div>`;
+      if (i + 1 < lines.length && classify(lines[i + 1]) === 'lyric') g += `<div class="ln">${esc(lines[++i])}</div>`;
+      html += `<div class="grp">${g}</div>`;
+    } else if (k === 'section') html += `<div class="ln sec">${esc(L)}</div>`;
+    else if (k === 'tab') html += `<div class="ln tab">${esc(L)}</div>`;
+    else html += `<div class="ln">${esc(L)}</div>`;
+  }
+  return html;
+}
+function detectKey(text) {
+  for (const L of String(text || '').split('\n')) {
+    if (classify(L) !== 'chords') continue;
+    for (const t of splitLabel(L)[1].trim().split(/\s+/)) {
+      const c = parseChord(t);
+      if (c) return c.root + (/^m(?!aj)/.test(c.suf) ? 'm' : '');
+    }
+  }
+  return '';
+}
+const baseKey = s => (s.key || '').trim() || detectKey(s.content);
+function useFlats(key, s) {
+  const c = parseChord(key); if (!c) return false;
+  const i = ((noteIdx(c.root) + s) % 12 + 12) % 12;
+  return /^m(?!aj)/.test(c.suf) ? [2, 7, 0, 5, 10, 3].includes(i) : [5, 10, 3, 8, 1].includes(i);
+}
+function keyNow(s) {
+  const k = baseKey(s), t = (s.view && s.view.t) || 0;
+  if (!k) return t ? (t > 0 ? '+' : '') + t : '';
+  return transposeTok(k, t, useFlats(k, t));
+}
+
+// ---------- rotas ----------
+let V = null; // estado do leitor
+let libQ = '';
+window.addEventListener('hashchange', route);
+function route() {
+  stopScroll(); releaseWake(); V = null;
+  const p = location.hash.slice(1).split('/').filter(Boolean).map(decodeURIComponent);
+  window.scrollTo(0, 0);
+  if (!p.length) return viewLibrary();
+  switch (p[0]) {
+    case 'listas': return viewLibrary('listas');
+    case 'nova': return viewEditor();
+    case 'editar': return viewEditor(p[1]);
+    case 'musica': return viewSong(p[1]);
+    case 'lista': return p[2] === 'adicionar' ? viewPicker(p[1]) : viewSetlist(p[1]);
+    case 'tocar': return viewSong(null, p[1], +p[2] || 0);
+    default: return viewLibrary();
+  }
+}
+
+// ---------- biblioteca ----------
+function viewLibrary(tab) {
+  const lists = tab === 'listas';
+  app.innerHTML = `
+  <header class="top">
+    <h1>🎸 Meu Repertório</h1>
+    <button onclick="toggleTheme()" aria-label="Claro / escuro">◐</button>
+    <button onclick="showMenu()" aria-label="Menu">☰</button>
+  </header>
+  <main class="wrap">
+    <div class="tabs">
+      <button class="${lists ? '' : 'on'}" onclick="go('/')">Músicas (${db.songs.length})</button>
+      <button class="${lists ? 'on' : ''}" onclick="go('/listas')">Listas (${db.setlists.length})</button>
+    </div>
+    ${lists ? `
+      <button class="primary" style="width:100%" onclick="newSetlist()">+ Nova lista</button>
+      <div class="list">${db.setlists.length ? db.setlists.map(l => `
+        <div class="item" onclick="go('/lista/${l.id}')">
+          <div class="grow"><div class="t">${esc(l.name)}</div><div class="a">${l.songIds.length} música(s)</div></div>
+          <span class="k">›</span>
+        </div>`).join('') : `<div class="empty">Crie listas para cada ocasião:<br>“Show sábado”, “Missa”, “Festa da família”…</div>`}
+      </div>` : `
+      <div class="vrow">
+        <input id="q" type="search" placeholder="Buscar nome, artista ou trecho…" value="${esc(libQ)}">
+        <button class="primary" onclick="go('/nova')">+ Nova</button>
+      </div>
+      <div class="list" id="songs"></div>`}
+  </main>`;
+  if (!lists) {
+    $('#q').addEventListener('input', e => { libQ = e.target.value; renderSongs(); });
+    renderSongs();
+  }
+}
+function renderSongs() {
+  const q = norm(libQ);
+  const list = db.songs
+    .filter(s => !q || norm([s.title, s.artist, s.tags, s.content].join(' ')).includes(q))
+    .sort((a, b) => a.title.localeCompare(b.title, 'pt', { sensitivity: 'base' }));
+  $('#songs').innerHTML = list.length ? list.map(s => `
+    <div class="item" onclick="go('/musica/${s.id}')">
+      <div class="grow"><div class="t">${esc(s.title)}</div><div class="a">${esc(s.artist || '—')}${s.tags ? ' · ' + esc(s.tags) : ''}</div></div>
+      <span class="k">${esc(keyNow(s))}</span>
+    </div>`).join('')
+    : `<div class="empty">${db.songs.length ? 'Nenhuma música encontrada.' : 'Nenhuma música ainda.<br>Toque em <b>+ Nova</b>, cole a cifra e salve.'}</div>`;
+}
+
+// ---------- editor ----------
+function viewEditor(id) {
+  const s = id ? song(id) : { title: '', artist: '', key: '', capo: '', tags: '', content: '' };
+  if (!s) return go('/');
+  app.innerHTML = `
+  <header class="top">
+    <button onclick="history.back()">← Voltar</button>
+    <h1>${id ? 'Editar música' : 'Nova música'}</h1>
+    <button class="primary" id="save">Salvar</button>
+  </header>
+  <main class="wrap form">
+    <label>Nome da música<input id="f-title" value="${esc(s.title)}" placeholder="Ex.: Asa Branca" autocomplete="off"></label>
+    <div class="row">
+      <label>Artista<input id="f-artist" value="${esc(s.artist)}" placeholder="Ex.: Luiz Gonzaga" autocomplete="off"></label>
+      <label class="sm">Tom<input id="f-key" value="${esc(s.key)}" placeholder="auto" autocomplete="off"></label>
+      <label class="sm">Capotraste<input id="f-capo" value="${esc(s.capo)}" inputmode="numeric" placeholder="—"></label>
+    </div>
+    <label>Marcadores<input id="f-tags" value="${esc(s.tags)}" placeholder="Ex.: forró, missa, festa" autocomplete="off"></label>
+    <label>Cifra
+      <span class="hint">No Cifra Club (ou outro site), selecione a cifra, copie e cole aqui. Os acordes são reconhecidos sozinhos.</span>
+      <textarea id="f-content" spellcheck="false" placeholder="Cole a cifra aqui…">${esc(s.content)}</textarea>
+    </label>
+    <div class="actions">
+      <button onclick="pasteClip()">📋 Colar</button>
+      ${id ? `<button class="danger" onclick="deleteSong('${s.id}')">Excluir música</button>` : ''}
+    </div>
+  </main>`;
+  $('#save').onclick = () => {
+    const v = k => $('#f-' + k).value.trim();
+    if (!v('title')) { alert('Dê um nome para a música.'); $('#f-title').focus(); return; }
+    const data = { title: v('title'), artist: v('artist'), key: v('key'), capo: v('capo'), tags: v('tags'),
+                   content: $('#f-content').value.replace(/\s+$/, ''), updatedAt: Date.now() };
+    if (id) { Object.assign(s, data); save(); history.back(); }
+    else {
+      const n = Object.assign({ id: uid(), createdAt: Date.now() }, data);
+      db.songs.push(n); save(); location.replace('#/musica/' + n.id);
+    }
+  };
+  if (!id) $('#f-title').focus();
+}
+async function pasteClip() {
+  try {
+    const t = await navigator.clipboard.readText();
+    const ta = $('#f-content');
+    ta.value = ta.value ? ta.value + '\n' + t : t;
+  } catch (e) { alert('Não consegui ler a área de transferência. Toque e segure no campo e escolha “Colar”.'); }
+}
+function deleteSong(id) {
+  const s = song(id);
+  if (!confirm(`Excluir “${s.title}”? Isso não pode ser desfeito.`)) return;
+  db.songs = db.songs.filter(x => x.id !== id);
+  db.setlists.forEach(l => l.songIds = l.songIds.filter(x => x !== id));
+  save(); location.replace('#/');
+}
+
+// ---------- leitor ----------
+const SPEEDS = [5, 8, 11, 14, 18, 22, 27, 33, 40, 50];
+function viewSong(id, listId, pos) {
+  let L = null;
+  if (listId) {
+    L = setlist(listId); if (!L) return go('/listas');
+    L.songIds = L.songIds.filter(song);
+    if (!L.songIds.length) return go('/lista/' + L.id);
+    pos = Math.max(0, Math.min(pos, L.songIds.length - 1));
+    id = L.songIds[pos];
+  }
+  const s = song(id); if (!s) return go('/');
+  s.view = Object.assign({ t: 0, fs: 20, sp: 3 }, s.view);
+  V = { s, L, pos };
+  const prev = L && pos > 0 ? song(L.songIds[pos - 1]) : null;
+  const next = L && pos < L.songIds.length - 1 ? song(L.songIds[pos + 1]) : null;
+  app.innerHTML = `
+  <header class="top vbar" id="vbar">
+    <div class="vrow">
+      <button onclick="${L ? `go('/lista/${L.id}')` : `go('/')`}" aria-label="Voltar">←</button>
+      <div class="vtitle">
+        <div class="t">${esc(s.title)}</div>
+        <div class="a">${esc(s.artist || '')}${L ? ` · ${esc(L.name)} (${pos + 1}/${L.songIds.length})` : ''}</div>
+      </div>
+      <button onclick="toggleTools()" aria-label="Mostrar/ocultar controles">⚙</button>
+      <button onclick="go('/editar/${s.id}')">✎</button>
+    </div>
+    <div class="vrow tools ${db.settings.hideTools ? 'hide' : ''}" id="tools">
+      <div class="gb"><span class="lbl">Tom</span><button data-a="t-">−</button><b class="val key" id="v-key"></b><button data-a="t+">+</button></div>
+      <div class="gb"><span class="lbl">Letra</span><button data-a="f-">A−</button><button data-a="f+">A+</button><button data-a="fit" title="Ajustar à tela">↔</button></div>
+      <div class="gb"><span class="lbl">Rolagem</span><button data-a="s-">−</button><b class="val" id="v-spd"></b><button data-a="s+">+</button></div>
+      <button data-a="cols" id="v-cols">▥ Colunas</button>
+      <button data-a="theme" aria-label="Claro / escuro">◐</button>
+    </div>
+  </header>
+  ${s.capo ? `<span class="capo">Capotraste na ${esc(s.capo)}ª casa</span>` : ''}
+  <div class="sheet" id="sheet"></div>
+  <button class="fab" id="fab" onclick="toggleScroll()" aria-label="Rolagem automática">▶</button>
+  ${L ? `<div class="snav">
+    <button onclick="nextSong(-1)" ${prev ? '' : 'disabled'}>◀ ${prev ? esc(prev.title) : ''}</button>
+    <button onclick="nextSong(1)" ${next ? '' : 'disabled'}>${next ? esc(next.title) : ''} ▶</button>
+  </div>` : ''}`;
+  $('#tools').addEventListener('click', e => {
+    const b = e.target.closest('button[data-a]'); if (!b) return;
+    const v = s.view;
+    switch (b.dataset.a) {
+      case 't-': v.t = (v.t - 1) % 12; break;
+      case 't+': v.t = (v.t + 1) % 12; break;
+      case 'f-': v.fs = Math.max(10, v.fs - 2); break;
+      case 'f+': v.fs = Math.min(48, v.fs + 2); break;
+      case 'fit': return fitWidth();
+      case 's-': v.sp = Math.max(1, v.sp - 1); break;
+      case 's+': v.sp = Math.min(10, v.sp + 1); break;
+      case 'cols': db.settings.cols = !db.settings.cols; break;
+      case 'theme': toggleTheme(); break;
+    }
+    save(); draw();
+  });
+  draw();
+  keepAwake();
+}
+function draw() {
+  const s = V.s, k = baseKey(s), sh = $('#sheet');
+  sh.innerHTML = renderSheet(s.content, s.view.t, k ? useFlats(k, s.view.t) : /\b[A-G]b/.test(s.content));
+  sh.style.fontSize = s.view.fs + 'px';
+  sh.classList.toggle('cols', !!db.settings.cols);
+  $('#v-cols').style.fontWeight = db.settings.cols ? '700' : '';
+  $('#v-key').textContent = keyNow(s) || '0';
+  $('#v-spd').textContent = s.view.sp;
+}
+function toggleTools() { db.settings.hideTools = !db.settings.hideTools; save(); $('#tools').classList.toggle('hide', db.settings.hideTools); }
+function fitWidth() {
+  const sh = $('#sheet');
+  let max = 20;
+  sh.querySelectorAll('.ln').forEach(l => { max = Math.max(max, l.textContent.length); });
+  const probe = document.createElement('span');
+  probe.style.cssText = 'font-size:100px;position:absolute;visibility:hidden;white-space:pre';
+  probe.textContent = '0'.repeat(10);
+  sh.appendChild(probe);
+  const cw = probe.getBoundingClientRect().width / 1000; probe.remove();
+  const cols = db.settings.cols ? 2 : 1;
+  const avail = (sh.clientWidth - 32 - (cols - 1) * 40) / cols;
+  V.s.view.fs = Math.max(10, Math.min(40, Math.floor(avail / (max * cw))));
+  save(); draw();
+}
+function nextSong(d) {
+  if (!V || !V.L) return;
+  const n = V.pos + d;
+  if (n >= 0 && n < V.L.songIds.length) location.replace(`#/tocar/${V.L.id}/${n}`);
+}
+
+// rolagem automática
+const scr = { on: false, raf: 0, last: 0, acc: 0 };
+function toggleScroll() { scr.on ? stopScroll() : startScroll(); }
+function startScroll() {
+  if (!V) return;
+  scr.on = true; scr.last = performance.now(); scr.acc = 0;
+  const fab = $('#fab'); fab.textContent = '❚❚';
+  const step = t => {
+    if (!scr.on) return;
+    scr.acc += (t - scr.last) / 1000 * SPEEDS[V.s.view.sp - 1]; scr.last = t;
+    const px = Math.floor(scr.acc);
+    if (px) { scr.acc -= px; window.scrollBy(0, px); }
+    if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2) return stopScroll();
+    scr.raf = requestAnimationFrame(step);
+  };
+  scr.raf = requestAnimationFrame(step);
+}
+function stopScroll() {
+  scr.on = false; cancelAnimationFrame(scr.raf);
+  const fab = $('#fab'); if (fab) fab.textContent = '▶';
+}
+// pedal bluetooth / teclado
+document.addEventListener('keydown', e => {
+  if (!V || /INPUT|TEXTAREA/.test(document.activeElement.tagName)) return;
+  const page = () => window.innerHeight - $('#vbar').offsetHeight - 60;
+  switch (e.key) {
+    case 'PageDown': case 'ArrowDown': e.preventDefault(); window.scrollBy({ top: page(), behavior: 'smooth' }); break;
+    case 'PageUp': case 'ArrowUp': e.preventDefault(); window.scrollBy({ top: -page(), behavior: 'smooth' }); break;
+    case 'ArrowRight': nextSong(1); break;
+    case 'ArrowLeft': nextSong(-1); break;
+    case ' ': case 'Enter': e.preventDefault(); toggleScroll(); break;
+  }
+});
+// tela sempre ligada enquanto a cifra está aberta
+let wake = null;
+async function keepAwake() { try { wake = await navigator.wakeLock.request('screen'); } catch (e) {} }
+function releaseWake() { try { wake && wake.release(); } catch (e) {} wake = null; }
+document.addEventListener('visibilitychange', () => { if (V && document.visibilityState === 'visible') keepAwake(); });
+
+// ---------- listas ----------
+function newSetlist() {
+  const name = prompt('Nome da lista (ex.: Show de sábado):');
+  if (!name || !name.trim()) return;
+  const l = { id: uid(), name: name.trim(), songIds: [] };
+  db.setlists.push(l); save(); go('/lista/' + l.id + '/adicionar');
+}
+function viewSetlist(id) {
+  const L = setlist(id); if (!L) return go('/listas');
+  L.songIds = L.songIds.filter(song);
+  app.innerHTML = `
+  <header class="top">
+    <button onclick="go('/listas')">←</button>
+    <h1>${esc(L.name)}</h1>
+    <button class="primary" onclick="go('/tocar/${L.id}/0')" ${L.songIds.length ? '' : 'disabled'}>▶ Tocar</button>
+  </header>
+  <main class="wrap">
+    <div class="list">${L.songIds.length ? L.songIds.map((sid, i) => { const s = song(sid); return `
+      <div class="item" onclick="go('/tocar/${L.id}/${i}')">
+        <span class="n">${i + 1}</span>
+        <div class="grow"><div class="t">${esc(s.title)}</div><div class="a">${esc(s.artist || '—')}</div></div>
+        <span class="k">${esc(keyNow(s))}</span>
+        <button class="ghost" onclick="event.stopPropagation();moveInList('${L.id}',${i},-1)" ${i ? '' : 'disabled'} aria-label="Subir">↑</button>
+        <button class="ghost" onclick="event.stopPropagation();moveInList('${L.id}',${i},1)" ${i < L.songIds.length - 1 ? '' : 'disabled'} aria-label="Descer">↓</button>
+        <button class="ghost danger" onclick="event.stopPropagation();moveInList('${L.id}',${i},0)" aria-label="Tirar da lista">✕</button>
+      </div>`; }).join('') : '<div class="empty">Lista vazia.</div>'}
+    </div>
+    <div class="actions" style="margin-top:16px">
+      <button class="primary" onclick="go('/lista/${L.id}/adicionar')">+ Adicionar músicas</button>
+      <button onclick="renameSetlist('${L.id}')">Renomear</button>
+      <button class="danger" onclick="deleteSetlist('${L.id}')">Excluir lista</button>
+    </div>
+  </main>`;
+}
+function moveInList(id, i, d) {
+  const L = setlist(id), a = L.songIds;
+  if (d === 0) a.splice(i, 1);
+  else { const j = i + d; [a[i], a[j]] = [a[j], a[i]]; }
+  save(); viewSetlist(id);
+}
+function renameSetlist(id) {
+  const L = setlist(id), n = prompt('Novo nome:', L.name);
+  if (n && n.trim()) { L.name = n.trim(); save(); viewSetlist(id); }
+}
+function deleteSetlist(id) {
+  if (!confirm('Excluir esta lista? As músicas continuam salvas.')) return;
+  db.setlists = db.setlists.filter(l => l.id !== id); save(); location.replace('#/listas');
+}
+function viewPicker(id) {
+  const L = setlist(id); if (!L) return go('/listas');
+  const sel = L.songIds.filter(song);
+  let q = '';
+  app.innerHTML = `
+  <header class="top">
+    <h1>Escolher músicas</h1>
+    <button class="primary" id="done">Concluir</button>
+  </header>
+  <main class="wrap">
+    <input id="q" type="search" placeholder="Buscar…">
+    <div class="list" id="pick"></div>
+  </main>`;
+  const draw = () => {
+    const list = db.songs.filter(s => !q || norm(s.title + ' ' + s.artist).includes(q))
+      .sort((a, b) => a.title.localeCompare(b.title, 'pt', { sensitivity: 'base' }));
+    $('#pick').innerHTML = list.map(s => `
+      <label class="item"><input type="checkbox" data-id="${s.id}" ${sel.includes(s.id) ? 'checked' : ''}>
+        <div class="grow"><div class="t">${esc(s.title)}</div><div class="a">${esc(s.artist || '—')}</div></div>
+      </label>`).join('') || '<div class="empty">Nenhuma música.</div>';
+  };
+  $('#pick').addEventListener('change', e => {
+    const sid = e.target.dataset.id; const i = sel.indexOf(sid);
+    if (e.target.checked && i < 0) sel.push(sid); else if (!e.target.checked && i >= 0) sel.splice(i, 1);
+  });
+  $('#q').addEventListener('input', e => { q = norm(e.target.value); draw(); });
+  $('#done').onclick = () => { L.songIds = sel; save(); location.replace('#/lista/' + L.id); };
+  draw();
+}
+
+// ---------- menu, backup e ajuda ----------
+function modal(html) {
+  const d = document.createElement('dialog');
+  d.innerHTML = html;
+  document.body.appendChild(d);
+  d.addEventListener('close', () => d.remove());
+  d.addEventListener('click', e => { if (e.target === d) d.close(); });
+  d.showModal();
+  return d;
+}
+function showMenu() {
+  const last = db.settings.lastBackup ? new Date(db.settings.lastBackup).toLocaleDateString('pt-BR') : 'nunca';
+  const d = modal(`
+    <h2>Menu</h2>
+    <div class="menu">
+      <button id="m-exp">💾 Salvar cópia de segurança</button>
+      <button id="m-imp">📂 Restaurar cópia de segurança</button>
+      <button id="m-help">❓ Como usar</button>
+      <button onclick="this.closest('dialog').close()">Fechar</button>
+    </div>
+    <p class="small">Última cópia de segurança: ${last}.<br>As músicas ficam guardadas neste aparelho. Faça uma cópia de vez em quando.</p>
+    <input type="file" id="m-file" accept=".json,application/json" hidden>`);
+  $('#m-exp', d).onclick = () => { exportBackup(); d.close(); };
+  $('#m-imp', d).onclick = () => $('#m-file', d).click();
+  $('#m-file', d).onchange = e => { const f = e.target.files[0]; if (f) importBackup(f); d.close(); };
+  $('#m-help', d).onclick = () => { d.close(); showHelp(); };
+}
+function exportBackup() {
+  const blob = new Blob([JSON.stringify(db, null, 1)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'repertorio-' + new Date().toISOString().slice(0, 10) + '.json';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  db.settings.lastBackup = Date.now(); save();
+}
+async function importBackup(file) {
+  try {
+    const d = JSON.parse(await file.text());
+    if (!Array.isArray(d.songs)) throw new Error();
+    const merge = (arr, items) => items.forEach(x => { const i = arr.findIndex(y => y.id === x.id); i >= 0 ? arr[i] = x : arr.push(x); });
+    merge(db.songs, d.songs);
+    merge(db.setlists, d.setlists || []);
+    save();
+    alert(`Pronto! ${d.songs.length} música(s) restaurada(s).`);
+    route();
+  } catch (e) { alert('Esse arquivo não é uma cópia de segurança válida.'); }
+}
+function showHelp() {
+  modal(`
+    <h2>Como usar</h2>
+    <ol>
+      <li><b>Adicionar:</b> abra a cifra no Cifra Club, selecione o texto da cifra, copie, volte aqui, toque em <b>+ Nova</b> e cole.</li>
+      <li><b>Tom:</b> use − e + para subir ou descer. O tom escolhido fica salvo na música.</li>
+      <li><b>Letra:</b> A− e A+ mudam o tamanho; ↔ ajusta para caber na tela.</li>
+      <li><b>Rolar sozinho:</b> toque no botão ▶ redondo. − e + mudam a velocidade.</li>
+      <li><b>Listas:</b> monte a ordem das músicas de um show ou culto e passe com ◀ ▶.</li>
+      <li><b>Pedal bluetooth:</b> funciona para virar a página.</li>
+      <li><b>Cópia de segurança:</b> no menu ☰, salve uma cópia de vez em quando.</li>
+    </ol>
+    <button class="primary" style="width:100%" onclick="this.closest('dialog').close()">Entendi</button>`);
+}
+
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js');
+route();
+</script>
+</body>
+</html>
